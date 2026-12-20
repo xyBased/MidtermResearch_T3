@@ -211,7 +211,22 @@ class Archive(unittest.TestCase):
         tables = [[["".join(t.text or "" for t in c.findall(".//{*}t")) for c in r.findall("{*}tc")]
                    for r in tbl.findall("{*}tr")] for tbl in root.findall(".//{*}tbl")]
         source = [r for r in analysis.score_table(self.study["scores"]) if r["repeat"] == "pooled"]
-        self.assertEqual(len(tables), 10)
+        self.assertEqual(len(tables), 12)
+        # 先核对插入的 4a、9a，再用原编号检查已有各表。
+        matched = read_table(Path("supplement_matched/matched.csv"))
+        songs = read_table(Path("supplement_song/song_average.csv"))
+        for r, cells in zip(matched[:3], tables[4][1:], strict=True):
+            self.assertEqual(cells[1], f"{int(r['pairs']):,}")
+            self.assertEqual(cells[2:4], [f"{float(r[k]):.2f}%" for k in ("parallel_pct", "serial_pct")])
+            v, lo, hi = (float(r[k]) for k in ("delta_pp", "low_pp", "high_pp"))
+            self.assertEqual(cells[4], f"{v:.2f}（{lo:.2f} 至 {hi:.2f}）")
+        for r, cells in zip(songs[::3], tables[10][1:], strict=True):
+            self.assertEqual(cells[0], r["mask_pct"]+"%")
+            self.assertEqual(cells[1:3], [f"{float(r[k]):.2f}%" for k in ("diffusion_pct", "control_pct")])
+            v, lo, hi = (float(r[k]) for k in ("song_delta_pp", "low_pp", "high_pp"))
+            self.assertEqual(cells[3], f"{float(r['pooled_delta_pp']):+.2f}".replace("-", "−"))
+            self.assertEqual(cells[4], f"{v:+.2f}（{lo:+.2f} 至 {hi:+.2f}）".replace("-", "−"))
+        tables = [table for i, table in enumerate(tables) if i not in (4, 10)]
         for record, cells in zip(source, tables[1][1:], strict=True):
             self.assertEqual([f'{record[k]:.2f}%' for k in ("token_pct", "pitch_pct", "contour_pct")],
                              cells[2:])

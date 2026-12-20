@@ -20,3 +20,8 @@
 - [谱例与音频](./listen.html) · 下载并解压整个项目后打开 listen.html，附件 B 可连听原谱和三档重建，附件 D 可比较两种填音顺序
 - [复核说明](./复核说明.md) · 复现命令、各项计数及补充实验材料
 - [中国民间歌曲集成数据下载](https://github.com/m-july/Anthology-of-Chinese-Folk-Songs/releases/tag/v261104) · 实验使用北京和海南的 MusicXML 乐谱，复现步骤见报告第七节
+
+## 两项配对复核
+
+- [起奏位置对齐后的大跳分析](supplement_matched/README.md)　表 4a 比较两版共有的 39,414 对相邻音。[连听图 6 和图 7](supplement_matched/listen.html)，同一步内逐格重读也可能产生新的大跳。
+- [每首歌等权的重建分析](supplement_song/README.md)　表 9a 说明 50% 遮盖时，按音对合并和按歌曲平均的分差分别为 +0.23 和 −0.03 个百分点。
