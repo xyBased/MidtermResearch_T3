@@ -199,7 +199,8 @@ def load_examples(root):
     order = root / "checks/generation.npz"
     if order.exists():
         with np.load(order) as data:
-            music["comparison"] = {name: data[name][8].tolist() for name in ("parallel", "serial")}
+            for key, index in (("comparison", 8), ("counterexample", 583)):
+                music[key] = {name: data[name][index].tolist() for name in ("parallel", "serial")}
     return summary, music
 
 
@@ -211,8 +212,9 @@ def tracks(music):
             yield f"{region}_reconstruction_{int(step) * 5:02d}", values["pred"]
     for suffix, tokens in zip("AB", music["generated"]):
         yield "generated_" + suffix, tokens
-    for method, tokens in music.get("comparison", {}).items():
-        yield "sampling_" + method, tokens
+    for key, prefix in (("comparison", "sampling"), ("counterexample", "counterexample")):
+        for method, tokens in music.get(key, {}).items():
+            yield f"{prefix}_{method}", tokens
 
 
 def main():
@@ -243,7 +245,7 @@ def main():
         (out / (name + ".svg")).write_text(toolkit.renderToSVG(1), encoding="utf-8")
     if "trace" in music:
         data = json.dumps(music, ensure_ascii=False, separators=(",", ":"))
-        (out / "listen-data.js").write_text("const music = " + data + ";\n", encoding="utf-8")
+        (out / "listen-data.js").write_text("const music = " + data + ";\n", encoding="utf-8", newline="\n")
     set_type(args.font)
     curves(summary, out)
     for example in summary["examples"]:

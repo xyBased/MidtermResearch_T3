@@ -76,7 +76,6 @@ def pair_counts(clean, mask, predictions):
     extra = onsets[:, b] - onsets[:, a] > 1
     counts = [[len(a), both.sum(), k.sum(), c.sum(), (c & e).sum(), (c & both).sum()]
               for k, c, e in zip(kept, correct, extra)]
-    # 逐步去噪和按位置填充都按时起奏时，在同一批音对上比较方向。
     i, j = METHODS.index("diffusion"), METHODS.index("position")
     common = kept[i] & kept[j]
     return counts, [common.sum(), correct[i, common].sum(), correct[j, common].sum()]
@@ -160,7 +159,6 @@ def generate(model, rng, order, batch=128):
             reveal &= torch.rand(x.shape, generator=rng) < 1 / t
         steps[reveal] = t
 
-        # 每步先按原算法同时填入，再用同一组随机数逐格填入。
         state = rng.get_state()
         x = torch.where(reveal, ex.draw(model(x, time), rng), x)
         priority = torch.rand(y.shape, generator=order).masked_fill(~reveal, 2)

@@ -5,6 +5,8 @@ from pathlib import Path
 
 import numpy as np
 
+from paired import collect, matched_tables, rhythm, song_average
+
 LEVELS = (4, 10, 16)
 METHODS = ("diffusion", "one_pass", "unigram", "position")
 FIELDS = ("affected", "two_hidden", "retained", "correct", "inserted", "correct_two_hidden")
@@ -76,7 +78,6 @@ def song_weights(rows):
 
 
 def differences(values, group, weights):
-    # 每行依次为分母、逐步去噪答对数和各对照答对数，按整首歌合计。
     totals = np.zeros((weights.shape[1], values.shape[1]), dtype=np.int64)
     np.add.at(totals, group, values)
     n, first, *others = totals.sum(axis=0)
@@ -88,11 +89,15 @@ def differences(values, group, weights):
 
 def comparisons(rows, counts, shared):
     group, weights = song_weights(rows)
-    paired, common = [], []
+    paired, common, songs, timing = [], [], [], []
     if shared.shape != counts.shape[:3] + (3,):
         raise ValueError("Unexpected shape for shared pairs")
     for step, values, pairs in zip(LEVELS, counts, shared):
         windows = values.sum(axis=0)
+        totals = np.zeros((weights.shape[1], len(METHODS), len(FIELDS)), dtype=np.int64)
+        np.add.at(totals, group, windows)
+        songs.extend(song_average(totals, weights, step * 5, METHODS))
+        timing.extend(rhythm(totals, weights, step * 5, METHODS))
         scores = np.column_stack((windows[:, 0, 0], windows[:, :, 3]))
         for method, diff in zip(METHODS[1:], differences(scores, group, weights), strict=True):
             paired.append(dict(mask_pct=step * 5, comparison="diffusion-" + method, **diff))
@@ -111,7 +116,8 @@ def comparisons(rows, counts, shared):
                            common=n, diffusion_correct=a, position_correct=b,
                            diffusion_pct=ratio(a, n), position_pct=ratio(b, n), **diff,
                            diffusion_only=correct-a, position_only=other[3]-b, fixed_pct=round(100 * fixed, 5)))
-    return paired, common
+    return {"paired.csv": paired, "common.csv": common,
+            "song_average.csv": songs, "rhythm.csv": timing}
 
 
 def distances(tokens):
@@ -157,6 +163,7 @@ def sampling_tables(checks):
             for group, v in (("all", all_pairs), ("same", same), ("different", all_pairs-same)):
                 rows.append(interval_row(name, group, *v))
 
+        matched = collect(data)
     first, second = totals
     rng = np.random.default_rng(61028)
     n = len(seeds)
@@ -170,7 +177,7 @@ def sampling_tables(checks):
                           delta_pp=round(100 * (a[2] / a[0] - b[2] / b[0]), 5),
                           low_pp=round(low, 5) if seed == "pooled" else "",
                           high_pp=round(high, 5) if seed == "pooled" else ""))
-    return {"sampling.csv": rows, "seeds.csv": pairs}
+    return {"sampling.csv": rows, "seeds.csv": pairs, **matched_tables(matched, seeds, weights)}
 
 
 def summarize(root, checks):
@@ -197,10 +204,10 @@ def summarize(root, checks):
                                   one_hidden_pct=ratio(right - right_two, n - two),
                                   two_hidden_pct=ratio(right_two, two)))
     with np.load(checks / "onsets.npz", allow_pickle=False) as data:
-        paired, common = comparisons(rows, counts, data["shared"].astype(np.int64))
+        reconstruction = comparisons(rows, counts, data["shared"].astype(np.int64))
         intervals = source_intervals(root, data["distances"])
     tables = {"original.csv": score_table(study["scores"]), "summary.csv": table,
-              "paired.csv": paired, "common.csv": common, "distances.csv": intervals}
+              "distances.csv": intervals, **reconstruction}
     if (checks / "generation.npz").exists():
         tables.update(sampling_tables(checks))
     return tables
@@ -217,7 +224,7 @@ def main():
         if (args.checks / filename).exists():
             if read_table(args.checks / filename) != read_table(args.out / filename):
                 raise ValueError(f"{filename} differs from the archived table")
-            print(filename, "OK", len(records))
+        print(filename, len(records))
 
 
 if __name__ == "__main__":

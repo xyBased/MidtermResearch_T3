@@ -1,28 +1,29 @@
 import unittest
 import numpy as np
-from song_average import run, compare
-from analysis import read_table
-from song_average import ROOT
+from pathlib import Path
+from analysis import METHODS, read_table, summarize
+from paired import song_average
+
+ROOT = Path("results")
 
 
 class SongTest(unittest.TestCase):
     def test_weights(self):
-        # 两首歌，一首一对全对，一首九对全错。对照全错。
-        c = np.zeros((1, 2, 4, 6), dtype=int)
-        c[0, 0, :, 0] = 1
-        c[0, 1, :, 0] = 9
-        c[0, 0, 0, 3] = 1
-        row = next(compare(c, np.arange(2), np.array([[1, 1]]), 50))
+        c = np.zeros((2, 4, 6), dtype=int)
+        c[0, :, 0] = 1
+        c[1, :, 0] = 9
+        c[0, 0, 3] = 1
+        row = next(song_average(c, np.array([[1, 1]]), 50, METHODS))
         self.assertEqual(row["pooled_delta_pp"], 10)
         self.assertEqual(row["song_delta_pp"], 50)
-        c[0, 0, :, 0] = 0
+        c[0, :, 0] = 0
         with self.assertRaises(ValueError):
-            next(compare(c, np.arange(2), np.array([[1, 1]]), 50))
+            next(song_average(c, np.array([[1, 1]]), 50, METHODS))
 
     def test_reference(self):
-        rows = run()
+        rows = summarize(ROOT, ROOT / "checks")["song_average.csv"]
         self.assertEqual(len(rows), 9)
-        old = read_table(ROOT / "results/checks/paired.csv")
+        old = read_table(ROOT / "checks/paired.csv")
         for r in rows:
             self.assertEqual(r["wins"]+r["ties"]+r["losses"], 220)
             ref = next(x for x in old if x["comparison"] == "diffusion-"+r["control"]

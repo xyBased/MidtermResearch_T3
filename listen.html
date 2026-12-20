@@ -98,10 +98,10 @@
 <main>
     <header>
         <strong>音乐与数学研究题第三题</strong>
-        <a href="第三题研究报告.pdf">研究报告（PDF）</a>
+        <a href="report/第三题研究报告.pdf">研究报告（PDF）</a>
     </header>
     <h1>民歌旋律的扰动与重建</h1>
-    <p>附件 A、B 分别为北京、海南的原谱及三档重建。附件 C 为两个全遮盖生成片段。附件 D 对照两种填音顺序。各段长 5 秒，统一按每分钟 96 个四分音符合成。</p>
+    <p>附件 A、B 分别为北京、海南的原谱及三档重建。附件 C 为两个全遮盖生成片段。附件 D、E 对比填音顺序造成的两种变化。各段长 5 秒，统一按每分钟 96 个四分音符合成。</p>
     <nav id="songs" aria-label="选择谱例"></nav>
     <article>
         <h2 id="name"></h2>
@@ -139,7 +139,7 @@
     </section>
     <footer>
         附件 A、B 按第一次重复中 50% 档的轮廓正确率选取，北京、海南分别取各卷约第 75 和第 25 百分位。两个谱例用于说明局部轮廓的保留与丢失。
-        逐步去噪示例取自 CPU 补充实验，遮盖位置与附件 B 不同。附件 D 选用两版只有一格不同的第 8 号片段。
+        逐步去噪示例取自 CPU 补充实验，遮盖位置与附件 B 不同。附件 D、E 选用第 8、583 号片段，编号从 0 开始。
         <a href="results/checks/trace.json">各步采样记录</a>
     </footer>
 </main>
@@ -148,7 +148,7 @@
 const REST = 128, HOLD = 129, MASK = 130;
 const KEYS = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 const LEVELS = [0, 4, 10, 16];
-const NAMES = ["北京《十里长亭》", "海南《我造机器你产粮》", "全遮盖生成片段", "同一步内的填音顺序"];
+const NAMES = ["北京《十里长亭》", "海南《我造机器你产粮》", "全遮盖生成片段", "同一步内的填音顺序", "逐格重读后新增的大跳"];
 const NOTES = [
     [
         "开头约 0.63–1.25 秒有一拍休止。第 18、20、22 格的 C5–A4–G4 连续下行。",
@@ -169,6 +169,10 @@ const NOTES = [
     [
         "两个音一起填。开头 A4 响一拍，接着落到 D4，一下低了七个半音。听第 0.63 秒的第二个音。",
         "每填一格就重读乐谱。开头 A4 之后又响了一次 A4。两版只有第 4 格不同，后面都接 G4。"
+    ],
+    [
+        "从 1.25 秒听起。第 8、10 格都是 A3，连续两次起奏相同的音。",
+        "第 10 格改成了 E4。从 A3 上行七个半音，原来的同音变成了一次大跳。"
     ]
 ];
 
@@ -200,7 +204,7 @@ function pitch(token) {
 
 function plot(tokens, mask, example) {
     const series = example ? [example.ref, ...Object.values(example.variants).map(v => v.pred)]
-                           : song === 3 ? Object.values(music.comparison) : music.generated;
+                           : song >= 3 ? Object.values(song === 3 ? music.comparison : music.counterexample) : music.generated;
     const notes = series.flat().filter(n => n < REST);
     const low = Math.min(...notes), high = Math.max(...notes);
     const lines = [];
@@ -233,14 +237,15 @@ function select(index, variant, follow = []) {
     const step = LEVELS[variant];
     const item = example && step ? example.variants[step] : null;
     const labels = example ? ["原谱", "20% 重建", "50% 重建", "80% 重建"]
-                         : index === 3 ? ["同时填入", "逐格重读"] : ["生成 A", "生成 B"];
+                         : index >= 3 ? ["同时填入", "逐格重读"] : ["生成 A", "生成 B"];
     const titles = ["附件 A　北京", "附件 B　海南", "附件 C　生成"];
     if (music.comparison) titles.push("附件 D　填音顺序");
+    if (music.counterexample) titles.push("附件 E　大跳反例");
     buttons("songs", titles, index, i => select(i, 0));
     buttons("variants", labels, variant, i => select(index, i));
     element("name").textContent = NAMES[index];
     element("ab").hidden = index === 2;
-    element("ab").textContent = index === 3 ? "同时填入 → 逐格重读" : "原谱 → 重建";
+    element("ab").textContent = index >= 3 ? "同时填入 → 逐格重读" : "原谱 → 重建";
     element("all").hidden = !example;
     element("comment").textContent = NOTES[index][variant];
 
@@ -255,11 +260,14 @@ function select(index, variant, follow = []) {
         name = example.region + "_original";
         tokens = example.ref;
         element("fraction").textContent = "选择“原谱 → 重建”可连续播放原谱与重建片段，默认对照 50% 档。";
-    } else if (index === 3) {
+    } else if (index >= 3) {
         const method = variant ? "serial" : "parallel";
-        name = "sampling_" + method;
-        tokens = music.comparison[method];
-        element("fraction").textContent = "两版用同一个模型。第 0、4 格都在反向采样的 t = 4 时填入。";
+        const comparison = index === 3;
+        name = (comparison ? "sampling_" : "counterexample_") + method;
+        tokens = (comparison ? music.comparison : music.counterexample)[method];
+        element("fraction").textContent = comparison
+            ? "两版只在第 4 格不同。第 0、4 格都在反向采样的 t = 4 时填入。"
+            : "两版只在第 10 格不同。第 8、10 格都在反向采样的 t = 1 时填入。";
     } else {
         name = "generated_" + "AB"[variant];
         tokens = music.generated[variant];
@@ -307,7 +315,7 @@ function main() {
         else player.pause();
     };
     element("ab").onclick = () => {
-        select(song, 0, [song === 3 ? 1 : version || 2]);
+        select(song, 0, [song >= 3 ? 1 : version || 2]);
         play();
     };
     element("all").onclick = () => {

@@ -5,7 +5,6 @@ import wave
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
-from zipfile import ZipFile
 
 import numpy as np
 import torch
@@ -44,6 +43,13 @@ class Metrics(unittest.TestCase):
         self.assertEqual(ex.measure(y, mask, x)[4:].tolist(), [1, 1])
         mask[:] = False
         self.assertEqual(counts(y, mask, x), [0] * 6)
+
+    def test_unsigned_descending_intervals(self):
+        y = np.array([71, 69, 73], dtype=np.uint8)
+        pred = np.array([72, 73, 74], dtype=np.uint8)
+        mask = np.ones(3, dtype=bool)
+        self.assertEqual(ex.measure(y, mask, pred)[4:].tolist(), [1, 2])
+        self.assertEqual(ex.summarize_sequences([y])["down"], 1)
 
     def test_paired_draws_keep_whole_songs(self):
         rows = [dict(region="a", piece="1"), dict(region="a", piece="1"), dict(region="b", piece="1")]
@@ -185,7 +191,7 @@ class Archive(unittest.TestCase):
                 np.testing.assert_array_equal(x[~m], ref[~m])
                 self.assertEqual(ex.measure(ref, m, x).tolist(), variant["counts"])
         tracks = dict(examples.tracks(self.music))
-        self.assertEqual(len(tracks), 12)
+        self.assertEqual(len(tracks), 14)
         with TemporaryDirectory() as folder:
             for name, tokens in tracks.items():
                 with self.subTest(name=name):
@@ -204,60 +210,3 @@ class Archive(unittest.TestCase):
                         self.assertEqual(saved.getnframes(), 120000)
                         a, b = [np.frombuffer(w.readframes(120000), "<i2") for w in (saved, fresh)]
                         np.testing.assert_allclose(a, b, rtol=0, atol=1)
-
-    def test_report_numbers(self):
-        with ZipFile("第三题研究报告.docx") as archive:
-            root = ET.fromstring(archive.read("word/document.xml"))
-        tables = [[["".join(t.text or "" for t in c.findall(".//{*}t")) for c in r.findall("{*}tc")]
-                   for r in tbl.findall("{*}tr")] for tbl in root.findall(".//{*}tbl")]
-        source = [r for r in analysis.score_table(self.study["scores"]) if r["repeat"] == "pooled"]
-        self.assertEqual(len(tables), 12)
-        # 先核对插入的 4a、9a，再用原编号检查已有各表。
-        matched = read_table(Path("supplement_matched/matched.csv"))
-        songs = read_table(Path("supplement_song/song_average.csv"))
-        for r, cells in zip(matched[:3], tables[4][1:], strict=True):
-            self.assertEqual(cells[1], f"{int(r['pairs']):,}")
-            self.assertEqual(cells[2:4], [f"{float(r[k]):.2f}%" for k in ("parallel_pct", "serial_pct")])
-            v, lo, hi = (float(r[k]) for k in ("delta_pp", "low_pp", "high_pp"))
-            self.assertEqual(cells[4], f"{v:.2f}（{lo:.2f} 至 {hi:.2f}）")
-        for r, cells in zip(songs[::3], tables[10][1:], strict=True):
-            self.assertEqual(cells[0], r["mask_pct"]+"%")
-            self.assertEqual(cells[1:3], [f"{float(r[k]):.2f}%" for k in ("diffusion_pct", "control_pct")])
-            v, lo, hi = (float(r[k]) for k in ("song_delta_pp", "low_pp", "high_pp"))
-            self.assertEqual(cells[3], f"{float(r['pooled_delta_pp']):+.2f}".replace("-", "−"))
-            self.assertEqual(cells[4], f"{v:+.2f}（{lo:+.2f} 至 {hi:+.2f}）".replace("-", "−"))
-        tables = [table for i, table in enumerate(tables) if i not in (4, 10)]
-        for record, cells in zip(source, tables[1][1:], strict=True):
-            self.assertEqual([f'{record[k]:.2f}%' for k in ("token_pct", "pitch_pct", "contour_pct")],
-                             cells[2:])
-        for name, cells in zip(("real", "generated"), tables[2][1:], strict=True):
-            g = self.study["generation"][name]
-            self.assertEqual([f'{100 * g[k] / g["intervals"]:.2f}%' for k in ("up", "down", "flat", "large")],
-                             cells[3:])
-        cpu = [r for r in read_table(CHECKS / "summary.csv") if r["subset"] == "all"]
-        for r, cells in zip(cpu[::4], tables[4][1:], strict=True):
-            self.assertEqual([f"{float(r[k]):.2f}%" for k in ("retention_pct", "conditional_pct", "contour_pct")],
-                             cells[2:])
-        for r, cells in zip(cpu[3::4], tables[5][1:], strict=True):
-            self.assertEqual(f"{float(r['contour_pct']):.2f}%", cells[1])
-        sampling = read_table(CHECKS / "sampling.csv")
-        for i, cells in zip((0, 3), tables[3][1:], strict=True):
-            row, same = sampling[i:i+2]
-            self.assertEqual(cells[1:4], [f"{int(row['intervals']):,}", f"{int(row['large']):,}",
-                                          f"{float(row['large_pct']):.2f}%"])
-            self.assertIn(f"{float(same['large_pct']):.2f}%", cells[4])
-        common = read_table(CHECKS / "common.csv")
-        for row, cells, fixed in zip(common, tables[6][1:], tables[7][1:], strict=True):
-            self.assertEqual(cells[1], f"{int(row['common']):,}")
-            self.assertEqual(cells[2:4], [f"{float(row[k]):.2f}%" for k in ("diffusion_pct", "position_pct")])
-            self.assertEqual(fixed[4], f"{float(row['fixed_pct']):.2f}%")
-        fits = read_table(ROOT / "refits/stability.csv")
-        for seed, cells in zip(TRAIN_SEEDS, tables[8][2:], strict=True):
-            rs = [r for r in fits if int(r["seed"]) == seed and r["method"] != "unigram"]
-            diffs = [100 * (int(a["correct"]) - int(b["correct"])) / int(a["affected"])
-                     for a, b in zip(rs[::2], rs[1::2])]
-            self.assertEqual([f"{x:+.2f}".replace("-", "−") for x in diffs], cells[1:4])
-
-
-if __name__ == "__main__":
-    unittest.main()

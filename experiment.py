@@ -25,6 +25,7 @@ def parse_score(data):
     if len(parts) != 1:
         return None
     events = []
+    pending_tie = False
     cursor = Fraction(0)
     divisions = 1
     for measure in parts[0].findall("measure"):
@@ -197,13 +198,12 @@ def restore(model, noisy, step, rng, once=False, trace=None):
 
 
 def contour_pairs(clean, mask, pred):
-    # 只取原谱里至少一端被遮住的相邻音对。pred 可以含多种填法。
     notes = np.flatnonzero(clean < REST)
     use = mask[notes[:-1]] | mask[notes[1:]]
     a, b = notes[:-1][use], notes[1:][use]
-    left, right = pred[..., a], pred[..., b]
+    left, right = pred[..., a].astype(int), pred[..., b].astype(int)
     kept = (left < REST) & (right < REST)
-    correct = kept & (np.sign(right - left) == np.sign(clean[b] - clean[a]))
+    correct = kept & (np.sign(right - left) == np.sign(clean[b].astype(int) - clean[a].astype(int)))
     return a, b, kept, correct
 
 
@@ -225,7 +225,7 @@ def summarize_sequences(sequences):
     intervals = []
     orphans, onsets = 0, 0
     for tokens in sequences:
-        notes = tokens[tokens < REST]
+        notes = tokens[tokens < REST].astype(int)
         intervals.extend(np.diff(notes).tolist())
         onsets += len(notes)
         active = False
@@ -245,7 +245,6 @@ def summarize_sequences(sequences):
 def predict(model, train, noisy, step, rep, method, trace=None):
     rng = torch.Generator(device=noisy.device).manual_seed(40200 + rep)
     if method in ("unigram", "position"):
-        # 随机填充统计所有格，按位置填充分开统计每四格中的相同位置。
         period = 4 if method == "position" else 1
         samples = torch.empty_like(noisy)
         for i in range(period):
