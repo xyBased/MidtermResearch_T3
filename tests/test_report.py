@@ -18,7 +18,7 @@ def signed(value):
 class Report(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        with ZipFile("report/第三题研究报告.docx") as archive:
+        with ZipFile("report/音乐与数学-第3题-组20.docx") as archive:
             root = ET.fromstring(archive.read("word/document.xml"))
         cls.tables = [
             [["".join(cell.itertext()) for cell in row.findall("{*}tc")]

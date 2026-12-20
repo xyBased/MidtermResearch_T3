@@ -2,7 +2,7 @@
 
 用北京、海南两卷民歌研究两个问题。遮住乐谱后，双向 GRU 能恢复多少原有起伏？从全遮盖状态生成旋律时，填音顺序会怎样改变音程？
 
-[阅读报告（PDF）](report/第三题研究报告.pdf) · [可编辑版（Word）](report/第三题研究报告.docx) · [下载项目 ZIP](https://github.com/xyBased/MidtermResearch_T3/archive/refs/heads/main.zip) · [复核说明](report/复核说明.md)
+[阅读报告（PDF）](report/音乐与数学-第3题-组20.pdf) · [可编辑版（Word）](report/音乐与数学-第3题-组20.docx) · [下载项目 ZIP](https://github.com/xyBased/MidtermResearch_T3/archive/refs/heads/main.zip) · [复核说明](report/复核说明.md)
 
 ## 听谱例
 
